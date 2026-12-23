@@ -12,6 +12,7 @@ with st.sidebar:
     uploaded_files = st.file_uploader(
         "上传 txt / md 文件", type=["txt", "md"], accept_multiple_files=True
     )
+    top_k = st.slider("检索片段数 Top-K", min_value=1, max_value=5, value=3)
     if st.button("清空"):
         st.session_state.clear()
         st.rerun()
@@ -59,9 +60,9 @@ if ask:
     else:
         q_vec = st.session_state.vectorizer.transform([query])
         sims = cosine_similarity(q_vec, st.session_state.tfidf_matrix).flatten()
-        top_idx = sims.argsort()[::-1][:3]
+        top_idx = sims.argsort()[::-1][:top_k]
         retrieved = [
-            st.session_state.chunks[i]
+            (int(i), float(sims[i]), st.session_state.chunks[i])
             for i in top_idx
             if sims[i] > 0
         ]
@@ -70,8 +71,8 @@ if ask:
             st.warning("文档中没有检索到相关内容")
         else:
             context = "\n\n".join(
-                f"[{i + 1}] 来源：{c['file']}\n{c['text']}"
-                for i, c in enumerate(retrieved)
+                f"[{idx + 1}] 来源：{c['file']}\n{c['text']}"
+                for idx, (_, _, c) in enumerate(retrieved)
             )
             prompt = f"""请仅根据下面资料回答问题。
 如果资料不足以回答，请明确说“资料中没有相关信息”。
@@ -98,6 +99,6 @@ if ask:
             st.markdown(answer)
 
             st.markdown("### 引用来源")
-            for i, c in enumerate(retrieved, 1):
-                with st.expander(f"[{i}] {c['file']}"):
+            for num, (chunk_idx, score, c) in enumerate(retrieved, 1):
+                with st.expander(f"[{num}] 相似度 {score:.3f} | {c['file']}"):
                     st.text(c["text"])
